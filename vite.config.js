@@ -7,6 +7,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5173,
     strictPort: true,
+    allowedHosts: ["26.local", "localhost", "127.0.0.1"],
     proxy: {
       "/api": "http://api:3000",
     },
