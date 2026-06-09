@@ -154,10 +154,14 @@ function App() {
     async function loadRecipes() {
       setIsLoading(true);
       try {
-        const data = await requestJson("/api/recipes");
+        const [recipeData, categoryData] = await Promise.all([
+          requestJson("/api/recipes"),
+          requestJson("/api/categories"),
+        ]);
         if (ignore) return;
-        setRecipes(data.recipes || []);
-        setMaterialAmounts(data.materialAmounts || {});
+        setRecipes(recipeData.recipes || []);
+        setMaterialAmounts(recipeData.materialAmounts || {});
+        setCategories(Array.isArray(categoryData.categories) ? categoryData.categories : initialCategories);
         setStatusText("");
       } catch (error) {
         if (!ignore) setStatusText(error.message);
@@ -232,10 +236,21 @@ function App() {
     if (activeTag === tagName) setActiveTag("全部");
   }
 
-  function saveFilters() {
-    persistCategories(categories);
-    setIsManagingFilters(false);
-    setStatusText("分类已保存");
+  async function saveFilters() {
+    setStatusText("正在保存分类...");
+    try {
+      const data = await requestJson("/api/categories", {
+        method: "PUT",
+        body: JSON.stringify({ categories }),
+      });
+      const nextCategories = Array.isArray(data.categories) ? data.categories : categories;
+      setCategories(nextCategories);
+      persistCategories(nextCategories);
+      setIsManagingFilters(false);
+      setStatusText("分类已保存");
+    } catch (error) {
+      setStatusText(error.message);
+    }
   }
 
   function updateSelectedRecipe(patch) {

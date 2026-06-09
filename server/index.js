@@ -88,6 +88,13 @@ const seedRecipes = [
   },
 ];
 
+const seedCategories = [
+  { name: "甜点", children: ["蛋糕", "布丁", "饼干"] },
+  { name: "中餐", children: ["普通菜系", "川菜", "浙江菜", "江西菜"] },
+  { name: "西餐", children: ["意面", "烤肉", "沙拉"] },
+  { name: "日料", children: ["寿司", "拉面", "便当"] },
+];
+
 function recipeRowToClient(row) {
   return {
     id: Number(row.id),
@@ -134,6 +141,24 @@ async function initDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(
+    `
+      INSERT INTO app_settings (key, value)
+      VALUES ('categories', $1::jsonb)
+      ON CONFLICT (key) DO NOTHING
+    `,
+    [JSON.stringify(seedCategories)],
+  );
 
   const { rows } = await pool.query("SELECT COUNT(*)::int AS count FROM recipes");
   if (rows[0].count > 0) return;
@@ -186,6 +211,28 @@ async function upsertRecipe(recipeInput) {
 app.get("/api/health", async (_request, response) => {
   await pool.query("SELECT 1");
   response.json({ ok: true });
+});
+
+app.get("/api/categories", async (_request, response) => {
+  const { rows } = await pool.query("SELECT value FROM app_settings WHERE key = 'categories'");
+  response.json({ categories: rows[0]?.value || seedCategories });
+});
+
+app.put("/api/categories", async (request, response) => {
+  const categories = Array.isArray(request.body.categories) ? request.body.categories : seedCategories;
+  const { rows } = await pool.query(
+    `
+      INSERT INTO app_settings (key, value, updated_at)
+      VALUES ('categories', $1::jsonb, NOW())
+      ON CONFLICT (key) DO UPDATE SET
+        value = EXCLUDED.value,
+        updated_at = NOW()
+      RETURNING value
+    `,
+    [JSON.stringify(categories)],
+  );
+
+  response.json({ categories: rows[0].value });
 });
 
 app.get("/api/recipes", async (_request, response) => {
